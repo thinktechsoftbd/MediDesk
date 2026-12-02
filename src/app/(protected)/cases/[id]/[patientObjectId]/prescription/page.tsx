@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowDown, ArrowLeft, ArrowUp, BookmarkPlus, CalendarDays, FileText, MessageSquareText, Pencil, Plus, Printer, Save, Search, Trash2, XCircle } from "lucide-react";
 import toast from "react-hot-toast";
@@ -46,6 +46,8 @@ const after = (n: number, unit: Unit) => {
     return ymd(d);
 };
 const QUICK_DAYS = [1, 7, 15, 30, 90, 180];
+// order of the clinical column: findings by SECTIONS key, then the other blocks by name
+const CLINICAL_ORDER = ["COMPLAINT", "OE", "TREATMENT", "cup", "ADVICE", "followUp", "oeTeeth", "INVESTIGATION", "DIAGNOSIS", "bp", "adviceTeeth"];
 const weekday = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short" });
 const daysFromToday = (s: string) => Math.round((new Date(`${s}T00:00:00`).getTime() - new Date(`${ymd(new Date())}T00:00:00`).getTime()) / 86400000);
 
@@ -457,6 +459,217 @@ export default function PrescriptionPage() {
     const p = c.patient || {};
     const caseLabel = `Case-${String(c.caseNo).padStart(2, "0")}`;
 
+    // the clinical column, in the clinic's order (see CLINICAL_ORDER)
+    const findingSection = (key: FindingCategory) => {
+        const s = SECTIONS.find((x) => x.key === key)!;
+        return (
+            <FindingSection
+                title={s.title}
+                items={findings[key]}
+                onAdd={canWrite ? () => setPicker(key) : undefined}
+                onRemove={canWrite ? (i) => setSection(key, findings[key].filter((_, j) => j !== i)) : undefined}
+            />
+        );
+    };
+    const teethHeading = (text: string) => <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{text}</span>;
+    const clinical: Record<string, React.ReactNode> = {
+        COMPLAINT: findingSection("COMPLAINT"),
+        OE: findingSection("OE"),
+        TREATMENT: findingSection("TREATMENT"),
+        cup: canWrite ? (
+            <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                        type="checkbox"
+                        checked={cupTeeth !== null}
+                        onChange={(e) => {
+                            setCupTeeth(e.target.checked ? 1 : null);
+                            changeClinical();
+                        }}
+                    />
+                    Cup
+                </label>
+                {cupTeeth !== null && (
+                    <input
+                        aria-label="Number of teeth for Cup"
+                        className="input !w-24 !py-1"
+                        type="number"
+                        min={1}
+                        max={32}
+                        value={cupTeeth}
+                        onChange={(e) => {
+                            const v = e.target.value === "" ? 1 : Math.max(1, Math.min(32, Number(e.target.value)));
+                            setCupTeeth(v);
+                            changeClinical();
+                        }}
+                    />
+                )}
+            </div>
+        ) : cupTeeth !== null ? (
+            <div className="text-sm text-slate-700">Cup · {cupTeeth} teeth</div>
+        ) : null,
+        ADVICE: findingSection("ADVICE"),
+        followUp: (
+            <div className="border-t pt-3">
+                <div className="mb-1.5 font-semibold text-slate-700">Next Follow-up</div>
+                {canWrite && (
+                    <>
+                        <div className="flex flex-wrap gap-1.5">
+                            {QUICK_DAYS.map((n) => {
+                                const v = after(n, "day");
+                                return (
+                                    <button
+                                        key={n}
+                                        type="button"
+                                        onClick={() => setNextVisit(v)}
+                                        className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                                            followUp === v
+                                                ? "border-teal-700 bg-teal-700 text-white"
+                                                : "bg-white text-slate-600 hover:border-teal-400 hover:bg-teal-50"
+                                        }`}
+                                    >
+                                        {n} {n === 1 ? "Day" : "Days"}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs text-slate-500">After</span>
+                            <input
+                                className="input !w-16 !px-2 !py-1"
+                                type="number"
+                                min={1}
+                                max={999}
+                                value={afterN}
+                                onChange={(e) => setAfterN(e.target.value)}
+                                onKeyDown={(e) => e.key === "Enter" && Number(afterN) > 0 && setNextVisit(after(Number(afterN), afterUnit))}
+                            />
+                            <select className="input !w-auto !py-1" value={afterUnit} onChange={(e) => setAfterUnit(e.target.value as Unit)}>
+                                <option value="day">Days</option>
+                                <option value="month">Months</option>
+                                <option value="year">Years</option>
+                            </select>
+                            <button
+                                type="button"
+                                className="rounded-lg border px-2.5 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50 disabled:opacity-40"
+                                disabled={!(Number(afterN) > 0)}
+                                onClick={() => setNextVisit(after(Math.min(999, Math.floor(Number(afterN))), afterUnit))}
+                            >
+                                Set
+                            </button>
+                        </div>
+                    </>
+                )}
+                <div className="mt-2 flex items-center gap-2">
+                    {canWrite ? (
+                        <input
+                            className="input !w-auto !py-1"
+                            type="date"
+                            value={followUp}
+                            onChange={(e) => setNextVisit(e.target.value)}
+                            title="Next follow-up date"
+                        />
+                    ) : (
+                        <span className={followUp ? "" : "text-slate-400"}>{followUp ? fmtDate(followUp) : "—"}</span>
+                    )}
+                    {followUp && (
+                        <span className="text-xs text-slate-500">
+                            {weekday(followUp)}
+                            {(() => {
+                                const n = daysFromToday(followUp);
+                                return n > 0 ? ` · in ${n} day${n === 1 ? "" : "s"}` : n === 0 ? " · today" : " · past";
+                            })()}
+                        </span>
+                    )}
+                    {canWrite && followUp && (
+                        <button type="button" className="ml-auto text-slate-400 hover:text-red-600" title="Clear follow-up" onClick={() => setNextVisit("")}>
+                            <XCircle size={15} />
+                        </button>
+                    )}
+                </div>
+                {/* a new date (not the saved one) is texted on save when the patient has paid enough */}
+                {canWrite && followUpSms && followUp && followUp !== (c.followUpDate ? String(c.followUpDate).slice(0, 10) : "") && (
+                    <div className="mt-2 text-xs">
+                        {followUpSms.smsEligible ? (
+                            <label className="flex items-center gap-1.5 text-slate-700">
+                                <input type="checkbox" checked={sendFollowUpSms} onChange={(e) => setSendFollowUpSms(e.target.checked)} />
+                                <MessageSquareText size={13} className="text-teal-700" />
+                                SMS this date to {followUpSms.mobile} on save
+                            </label>
+                        ) : (
+                            <span className={followUpSms.mobile && followUpSms.totalCollected >= followUpSms.smsMinCollected ? "text-amber-700" : "text-slate-500"}>
+                                No follow-up SMS: {followUpSms.reason}
+                            </span>
+                        )}
+                    </div>
+                )}
+            </div>
+        ),
+        // teeth examined, saved as the case's Tooth Number; Adult / Child switches both charts
+        oeTeeth: (
+            <div className="space-y-2 border-t pt-3">
+                <div className="flex items-center gap-2">
+                    {teethHeading("Teeth · On Examination")}
+                    {canWrite && (
+                        <div className="inline-flex rounded-lg border p-0.5" role="radiogroup" aria-label="Adult or child teeth">
+                            {(["ADULT", "CHILD"] as const).map((g) => (
+                                <button
+                                    key={g}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={ageGroup === g}
+                                    onClick={() => {
+                                        if (ageGroup === g) return;
+                                        setAgeGroup(g);
+                                        changeClinical();
+                                    }}
+                                    className={`rounded-md px-2.5 py-0.5 text-xs font-medium ${
+                                        ageGroup === g ? "bg-teal-700 text-white" : "text-slate-600 hover:bg-slate-100"
+                                    }`}
+                                >
+                                    {g === "ADULT" ? "Adult" : "Child"}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                </div>
+                {teethChart(tooth, setOeTooth)}
+            </div>
+        ),
+        INVESTIGATION: findingSection("INVESTIGATION"),
+        DIAGNOSIS: findingSection("DIAGNOSIS"),
+        bp: (
+            <div className="flex items-center gap-2 border-t pt-3">
+                <label htmlFor="rx-bp" className="font-semibold text-slate-700">
+                    B/P
+                </label>
+                {canWrite ? (
+                    <input
+                        id="rx-bp"
+                        className="input !w-28 !py-1"
+                        placeholder="120/80"
+                        maxLength={20}
+                        value={bp}
+                        onChange={(e) => {
+                            setBp(e.target.value);
+                            changeClinical();
+                        }}
+                    />
+                ) : (
+                    <span className={bp ? "" : "text-slate-400"}>{bp || "—"}</span>
+                )}
+                <span className="text-xs text-slate-500">mmHg</span>
+            </div>
+        ),
+        // teeth the advice is for (same Adult / Child chart as On Examination)
+        adviceTeeth: (
+            <div className="space-y-2 border-t pt-3">
+                {teethHeading("Teeth · Advice")}
+                {teethChart(adviceTooth, setAdviceTooth)}
+            </div>
+        ),
+    };
+
     return (
         <div>
             {/* one line: patient, then the collection card beside it, the buttons at the right (they wrap below when narrow) */}
@@ -594,205 +807,9 @@ export default function PrescriptionPage() {
                     <div className="grid gap-6 md:grid-cols-[minmax(300px,2fr)_minmax(0,3fr)]">
                         {/* clinical sections, picked from chip lists */}
                         <div className="space-y-4 text-sm md:border-r md:pr-5">
-                            {SECTIONS.map((s) => (
-                                <div key={s.key} className="space-y-2">
-                                    <FindingSection
-                                        title={s.title}
-                                        items={findings[s.key]}
-                                        onAdd={canWrite ? () => setPicker(s.key) : undefined}
-                                        onRemove={canWrite ? (i) => setSection(s.key, findings[s.key].filter((_, j) => j !== i)) : undefined}
-                                    />
-                                    {/* teeth examined, saved as the case's Tooth Number */}
-                                    {s.key === "OE" &&
-                                        (canWrite ? (
-                                            <>
-                                                <div className="flex items-center gap-2">
-                                                    <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Teeth</span>
-                                                    <div className="inline-flex rounded-lg border p-0.5" role="radiogroup" aria-label="Adult or child teeth">
-                                                        {(["ADULT", "CHILD"] as const).map((g) => (
-                                                            <button
-                                                                key={g}
-                                                                type="button"
-                                                                role="radio"
-                                                                aria-checked={ageGroup === g}
-                                                                onClick={() => {
-                                                                    if (ageGroup === g) return;
-                                                                    setAgeGroup(g);
-                                                                    changeClinical();
-                                                                }}
-                                                                className={`rounded-md px-2.5 py-0.5 text-xs font-medium ${
-                                                                    ageGroup === g ? "bg-teal-700 text-white" : "text-slate-600 hover:bg-slate-100"
-                                                                }`}
-                                                            >
-                                                                {g === "ADULT" ? "Adult" : "Child"}
-                                                            </button>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                                {teethChart(tooth, setOeTooth)}
-                                                <div className="flex items-center gap-2 pt-1">
-                                                    <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={cupTeeth !== null}
-                                                            onChange={(e) => {
-                                                                setCupTeeth(e.target.checked ? 1 : null);
-                                                                changeClinical();
-                                                            }}
-                                                        />
-                                                        Cup
-                                                    </label>
-                                                    {cupTeeth !== null && (
-                                                        <input
-                                                            aria-label="Number of teeth for Cup"
-                                                            className="input !w-24 !py-1"
-                                                            type="number"
-                                                            min={1}
-                                                            max={32}
-                                                            value={cupTeeth}
-                                                            onChange={(e) => {
-                                                                const v = e.target.value === "" ? 1 : Math.max(1, Math.min(32, Number(e.target.value)));
-                                                                setCupTeeth(v);
-                                                                changeClinical();
-                                                            }}
-                                                        />
-                                                    )}
-                                                </div>
-                                            </>
-                                        ) : (
-                                            <>
-                                                {teethChart(tooth, setOeTooth)}
-                                                {cupTeeth !== null && <div className="pt-1 text-sm text-slate-700">Cup · {cupTeeth} teeth</div>}
-                                            </>
-                                        ))}
-                                    {/* teeth the advice is for (same Adult / Child chart as above) */}
-                                    {s.key === "ADVICE" && (
-                                        <>
-                                            {canWrite && (
-                                                <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">Teeth</div>
-                                            )}
-                                            {teethChart(adviceTooth, setAdviceTooth)}
-                                        </>
-                                    )}
-                                </div>
+                            {CLINICAL_ORDER.map((k) => (
+                                <Fragment key={k}>{clinical[k]}</Fragment>
                             ))}
-
-                            <div className="flex items-center gap-2 border-t pt-3">
-                                <label htmlFor="rx-bp" className="font-semibold text-slate-700">
-                                    B/P
-                                </label>
-                                {canWrite ? (
-                                    <input
-                                        id="rx-bp"
-                                        className="input !w-28 !py-1"
-                                        placeholder="120/80"
-                                        maxLength={20}
-                                        value={bp}
-                                        onChange={(e) => {
-                                            setBp(e.target.value);
-                                            changeClinical();
-                                        }}
-                                    />
-                                ) : (
-                                    <span className={bp ? "" : "text-slate-400"}>{bp || "—"}</span>
-                                )}
-                                <span className="text-xs text-slate-500">mmHg</span>
-                            </div>
-
-                            <div className="border-t pt-3">
-                                <div className="mb-1.5 font-semibold text-slate-700">Next Follow-up</div>
-                                {canWrite && (
-                                    <>
-                                        <div className="flex flex-wrap gap-1.5">
-                                            {QUICK_DAYS.map((n) => {
-                                                const v = after(n, "day");
-                                                return (
-                                                    <button
-                                                        key={n}
-                                                        type="button"
-                                                        onClick={() => setNextVisit(v)}
-                                                        className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                                                            followUp === v
-                                                                ? "border-teal-700 bg-teal-700 text-white"
-                                                                : "bg-white text-slate-600 hover:border-teal-400 hover:bg-teal-50"
-                                                        }`}
-                                                    >
-                                                        {n} {n === 1 ? "Day" : "Days"}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-                                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                                            <span className="text-xs text-slate-500">After</span>
-                                            <input
-                                                className="input !w-16 !px-2 !py-1"
-                                                type="number"
-                                                min={1}
-                                                max={999}
-                                                value={afterN}
-                                                onChange={(e) => setAfterN(e.target.value)}
-                                                onKeyDown={(e) => e.key === "Enter" && Number(afterN) > 0 && setNextVisit(after(Number(afterN), afterUnit))}
-                                            />
-                                            <select className="input !w-auto !py-1" value={afterUnit} onChange={(e) => setAfterUnit(e.target.value as Unit)}>
-                                                <option value="day">Days</option>
-                                                <option value="month">Months</option>
-                                                <option value="year">Years</option>
-                                            </select>
-                                            <button
-                                                type="button"
-                                                className="rounded-lg border px-2.5 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50 disabled:opacity-40"
-                                                disabled={!(Number(afterN) > 0)}
-                                                onClick={() => setNextVisit(after(Math.min(999, Math.floor(Number(afterN))), afterUnit))}
-                                            >
-                                                Set
-                                            </button>
-                                        </div>
-                                    </>
-                                )}
-                                <div className="mt-2 flex items-center gap-2">
-                                    {canWrite ? (
-                                        <input
-                                            className="input !w-auto !py-1"
-                                            type="date"
-                                            value={followUp}
-                                            onChange={(e) => setNextVisit(e.target.value)}
-                                            title="Next follow-up date"
-                                        />
-                                    ) : (
-                                        <span className={followUp ? "" : "text-slate-400"}>{followUp ? fmtDate(followUp) : "—"}</span>
-                                    )}
-                                    {followUp && (
-                                        <span className="text-xs text-slate-500">
-                                            {weekday(followUp)}
-                                            {(() => {
-                                                const n = daysFromToday(followUp);
-                                                return n > 0 ? ` · in ${n} day${n === 1 ? "" : "s"}` : n === 0 ? " · today" : " · past";
-                                            })()}
-                                        </span>
-                                    )}
-                                    {canWrite && followUp && (
-                                        <button type="button" className="ml-auto text-slate-400 hover:text-red-600" title="Clear follow-up" onClick={() => setNextVisit("")}>
-                                            <XCircle size={15} />
-                                        </button>
-                                    )}
-                                </div>
-                                {/* a new date (not the saved one) is texted on save when the patient has paid enough */}
-                                {canWrite && followUpSms && followUp && followUp !== (c.followUpDate ? String(c.followUpDate).slice(0, 10) : "") && (
-                                    <div className="mt-2 text-xs">
-                                        {followUpSms.smsEligible ? (
-                                            <label className="flex items-center gap-1.5 text-slate-700">
-                                                <input type="checkbox" checked={sendFollowUpSms} onChange={(e) => setSendFollowUpSms(e.target.checked)} />
-                                                <MessageSquareText size={13} className="text-teal-700" />
-                                                SMS this date to {followUpSms.mobile} on save
-                                            </label>
-                                        ) : (
-                                            <span className={followUpSms.mobile && followUpSms.totalCollected >= followUpSms.smsMinCollected ? "text-amber-700" : "text-slate-500"}>
-                                                No follow-up SMS: {followUpSms.reason}
-                                            </span>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
                         </div>
 
                         {/* Rx */}
