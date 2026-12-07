@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { UserPlus } from "lucide-react";
 import DashboardView from "@/components/dashboard-view";
 import PatientSearch from "@/components/patient-search";

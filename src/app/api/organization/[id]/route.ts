@@ -3,6 +3,7 @@ import { bad, ok, parseBody, requireSession } from "@/lib/api";
 import { signatureOf } from "@/lib/signature";
 import { isOrganizationType } from "@/lib/organization-type";
 import { syncOrganizationToErp } from "@/lib/thinktech-erp";
+import { forgetOrgName } from "@/lib/org-name";
 
 export async function PATCH(req: Request, { params }: { params: { id: string } }) {
   if (!await requireSession()) return bad("Unauthorized", 401);
@@ -21,11 +22,13 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     signatureUrl: sig,
     isActive: body.isActive ?? true,
   }});
+  forgetOrgName();
   return ok({ ...org, erpSync: await syncOrganizationToErp(org) });
 }
 
 export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
   if (!await requireSession()) return bad("Unauthorized", 401);
   await db.organization.delete({ where: { id: Number(params.id) } });
+  forgetOrgName();
   return ok({ deleted: true });
 }

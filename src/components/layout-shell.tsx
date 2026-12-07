@@ -27,12 +27,19 @@ export default function LayoutShell({
     const [perms, setPerms] = useState<string[] | null>(null);
     const path = usePathname();
 
+    // once, and again when the tab is back in front (a role changed meanwhile shows then),
+    // not on every page change: each load is several database round trips
     useEffect(() => {
-        fetch("/api/me/permissions")
-            .then((r) => r.json())
-            .then((d) => setPerms(Array.isArray(d?.codes) ? d.codes : []))
-            .catch(() => setPerms([]));
-    }, [path]);
+        const load = () =>
+            fetch("/api/me/permissions")
+                .then((r) => r.json())
+                .then((d) => setPerms(Array.isArray(d?.codes) ? d.codes : []))
+                .catch(() => setPerms((p) => p ?? []));
+        load();
+        const onVisible = () => document.visibilityState === "visible" && load();
+        document.addEventListener("visibilitychange", onVisible);
+        return () => document.removeEventListener("visibilitychange", onVisible);
+    }, []);
 
     const allowed = perms === null || canSee(path, perms);
 

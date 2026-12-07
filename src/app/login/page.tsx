@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { signIn } from "next-auth/react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { Card, Input, Label, Button } from "@/components/ui";
 import OrgName from "@/components/org-name";
 import { Loader2, LogIn } from "lucide-react";

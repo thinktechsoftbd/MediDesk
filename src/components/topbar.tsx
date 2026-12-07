@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import PatientSearch from "./patient-search";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { signOut } from "next-auth/react";
 import { Menu, LogOut, User, Search, X } from "lucide-react";
 

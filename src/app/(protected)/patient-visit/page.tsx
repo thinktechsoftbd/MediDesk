@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { Search, Loader2, ChevronRight } from "lucide-react";
 import { Card, Input } from "@/components/ui";
 

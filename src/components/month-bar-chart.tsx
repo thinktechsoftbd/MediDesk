@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { ArrowUpRight } from "lucide-react";
 
 // Daily bars for one month. Single series, so no legend: the title names it.

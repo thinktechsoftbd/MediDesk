@@ -1,6 +1,6 @@
 "use client";
 import { useContext, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { TriangleAlert, X } from "lucide-react";
 import { canSee } from "@/lib/menu-access";
 import { PermissionsContext } from "./permissions-context";

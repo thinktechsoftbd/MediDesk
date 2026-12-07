@@ -1,12 +1,15 @@
 "use client";
 
-import Link from "next/link";
-import { Users, ClipboardList, Pill, CalendarClock } from "lucide-react";
+import Link from "@/components/app-link";
+import { Users, ClipboardList, Pill, CalendarClock, Loader2 } from "lucide-react";
 import { Card, Badge } from "@/components/ui";
 import MonthBarChart from "@/components/month-bar-chart";
+import { useOpenPrescription } from "@/components/use-open-prescription";
 
 // Stat cards, this month's charts and recent patients (collections are on the Finance Desk)
 export default function DashboardView({ d }: { d: any }) {
+    // a recent patient opens their prescription, as in patient search
+    const { openPrescription, opening } = useOpenPrescription();
     const stats: any[] = [
         { label: "Active Patients", value: d.patients, icon: Users, tone: "bg-teal-50 border-teal-100", chip: "bg-teal-100 text-teal-700", href: "/patients", tip: "Open patient list" },
         { label: "Case Histories", value: d.cases, icon: ClipboardList, tone: "bg-sky-50 border-sky-100", chip: "bg-sky-100 text-sky-700", href: "/cases/list", tip: "Open case history list" },
@@ -62,12 +65,23 @@ export default function DashboardView({ d }: { d: any }) {
                     <h2 className="font-semibold">Recent Patients</h2>
                     <Badge>Live</Badge>
                 </div>
-                <div className="divide-y">
+                <div className="-mx-2 divide-y">
                     {d.recentPatients.map((p: any) => (
-                        <div key={p.id} className="flex justify-between py-2.5 text-sm">
-                            <span>{p.name}</span>
-                            <span className="text-slate-500">{p.phone}</span>
-                        </div>
+                        <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => openPrescription(p)}
+                            disabled={opening !== null}
+                            title="Write prescription"
+                            className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2.5 text-left text-sm hover:bg-teal-50 disabled:cursor-wait"
+                        >
+                            <span className="flex min-w-0 items-center font-medium text-slate-800">
+                                {opening === p.id && <Loader2 size={14} className="mr-1.5 shrink-0 animate-spin text-teal-700" />}
+                                <span className="truncate">{p.name}</span>
+                                {p.patientNo && <span className="ml-1.5 shrink-0 text-xs font-normal text-slate-500">({p.patientNo})</span>}
+                            </span>
+                            <span className="shrink-0 text-slate-500">{p.phone}</span>
+                        </button>
                     ))}
                 </div>
             </Card>

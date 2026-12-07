@@ -2,12 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search, UserPlus, Loader2, ReceiptText, FolderOpen, Wallet, UserCog } from "lucide-react";
-import toast from "react-hot-toast";
 import { useCan } from "./permissions-context";
+import { useOpenPrescription } from "./use-open-prescription";
 
 // Server-side patient autocomplete. Picking a patient opens the prescription
-// page of their open case (a new case for today when none is open), or first the
-// Update Patient popup when they have no running service charge agreement; row icons
+// page of their open case (a new case for today when none is open); row icons
 // open a new bill collection, their bill collections or case history.
 // No match offers registering them as a new patient.
 export default function PatientSearch({
@@ -72,28 +71,12 @@ export default function PatientSearch({
         router.push(url);
     };
 
-    // existing patient -> prescription of their open case (or a new case for today);
-    // no running agreement -> Update Patient popup to enter it, then a new case's prescription
-    const [opening, setOpening] = useState<number | null>(null);
-    const goPatient = async (p: any) => {
-        if (opening) return;
-        if (!p.agreement && can("PATIENT.E")) {
-            goPatients(`edit=${p.id}&rx=1`);
-            return;
-        }
-        setOpening(p.id);
-        const r = await fetch(`/api/patients/${p.id}/rx-case`, { method: "POST" });
-        const d = await r.json().catch(() => null);
-        setOpening(null);
-        if (r.ok && d?.id) {
-            if (d.created) toast.success(`New case opened for ${p.name}`);
-            go(d.patientObjectId ? `/cases/${d.id}/${d.patientObjectId}/prescription` : `/cases/${d.id}/prescription`);
-        } else {
-            if (!r.ok) toast.error(d?.error || "Could not open the prescription.");
-            else toast("No open case, and you may not open one. Showing the case history.", { icon: "ℹ️" });
-            go(`/cases/patient/${p.id}`);
-        }
-    };
+    // existing patient -> straight to the prescription of their open case (or a new case for today);
+    // an agreement is opened there (Agreement Charge) when the patient has none
+    const { openPrescription: goPatient, opening } = useOpenPrescription(() => {
+        setOpen(false);
+        setQ("");
+    });
 
     // open a popup on the Patients page; it watches its URL, so this also works on that page
     const goPatients = (query: string) => go(`/patients?${query}`);

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { Input, Label, Button } from "@/components/ui";
 import { Loader2, Mail, ArrowLeft, CheckCircle2 } from "lucide-react";
 import AuthShell from "@/components/auth-shell";

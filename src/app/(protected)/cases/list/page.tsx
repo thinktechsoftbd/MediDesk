@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { TableLoader } from "@/components/loaders";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { Card, Input, Label, Button, SearchSelect, Pagination, Modal } from "@/components/ui";
 import { Plus, RotateCw, Trash2, FolderOpen, Printer, Pill, X, UserPlus } from "lucide-react";
 import { useAutoSearch, useLatestRequest } from "@/components/use-auto-search";

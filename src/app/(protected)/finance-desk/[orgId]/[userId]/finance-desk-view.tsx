@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { ArrowUpRight, CalendarDays, CalendarRange, Hourglass, Wallet, ReceiptText, FileText } from "lucide-react";
 import { Card } from "@/components/ui";
 import PageLoader from "@/components/page-loader";

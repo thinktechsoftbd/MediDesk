@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/app-link";
 import { TableLoader } from "@/components/loaders";
 import { Card, Input, Label, Button, Modal } from "@/components/ui";
 import { Plus, X, Save, Pencil, Trash2, RotateCw, ExternalLink } from "lucide-react";
