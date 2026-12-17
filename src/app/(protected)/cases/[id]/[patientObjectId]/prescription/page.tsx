@@ -77,7 +77,9 @@ export default function PrescriptionPage() {
     const [followUp, setFollowUp] = useState(""); // YYYY-MM-DD
     const [tooth, setTooth] = useState(""); // case toothNumber, e.g. "16, 26" (FDI)
     const [adviceTooth, setAdviceTooth] = useState(""); // teeth picked under Advice
-    const [cupTeeth, setCupTeeth] = useState<number | null>(null);
+    // Cup: null = not ticked; "" = ticked, number of teeth (1-32) not typed yet
+    const [cupTeeth, setCupTeeth] = useState<string | null>(null);
+    const cupInput = useRef<HTMLInputElement | null>(null);
     const [bp, setBp] = useState(""); // blood pressure, e.g. "120/80"
     const [caseDate, setCaseDate] = useState(""); // YYYY-MM-DD, printed on the prescription
     // tooth chart: the case's own choice, else the patient's registration (Adult by default)
@@ -128,7 +130,7 @@ export default function PrescriptionPage() {
                         setFollowUp(d.followUpDate ? String(d.followUpDate).slice(0, 10) : "");
                         setTooth(d.toothNumber || "");
                         setAdviceTooth(d.adviceTooth || "");
-                        setCupTeeth(d.cupTeeth ?? null);
+                        setCupTeeth(d.cupTeeth != null ? String(d.cupTeeth) : null);
                         setBp(d.bp || "");
                         setCaseDate(d.caseDate ? String(d.caseDate).slice(0, 10) : "");
                         setAgeGroup((d.ageGroup || d.patient?.ageGroup) === "CHILD" ? "CHILD" : "ADULT");
@@ -312,6 +314,11 @@ export default function PrescriptionPage() {
 
     const save = async (print = false) => {
         if (saving) return;
+        if (cupTeeth === "") {
+            toast.error("Enter the Cup number of teeth (1-32), or untick Cup.");
+            cupInput.current?.focus();
+            return;
+        }
         setSaving(true);
         const r = await fetch(`/api/cases/${id}/prescription`, {
             method: "PUT",
@@ -322,7 +329,7 @@ export default function PrescriptionPage() {
                 followUpDate: followUp || null,
                 toothNumber: tooth,
                 adviceTooth,
-                cupTeeth,
+                cupTeeth: cupTeeth === null ? null : Number(cupTeeth),
                 ageGroup,
                 bp,
                 caseDate: caseDate || undefined,
@@ -483,23 +490,27 @@ export default function PrescriptionPage() {
                         type="checkbox"
                         checked={cupTeeth !== null}
                         onChange={(e) => {
-                            setCupTeeth(e.target.checked ? 1 : null);
+                            // ticked: an empty box to type the number of teeth into
+                            setCupTeeth(e.target.checked ? "" : null);
                             changeClinical();
+                            if (e.target.checked) requestAnimationFrame(() => cupInput.current?.focus());
                         }}
                     />
                     Cup
                 </label>
                 {cupTeeth !== null && (
                     <input
+                        ref={cupInput}
                         aria-label="Number of teeth for Cup"
                         className="input !w-24 !py-1"
                         type="number"
                         min={1}
                         max={32}
+                        placeholder="1-32"
                         value={cupTeeth}
                         onChange={(e) => {
-                            const v = e.target.value === "" ? 1 : Math.max(1, Math.min(32, Number(e.target.value)));
-                            setCupTeeth(v);
+                            const n = Math.trunc(Number(e.target.value));
+                            setCupTeeth(e.target.value === "" || !(n >= 1) ? "" : String(Math.min(32, n)));
                             changeClinical();
                         }}
                     />
